@@ -1,34 +1,28 @@
-from graphviz import Digraph
 
-def visualize_computation_graph(output_tensor, filename='computation_graph', format='png', view = True, c_view_options = []):
-    dot = Digraph(format=format, graph_attr={'rankdir': 'LR'}, )
-    visited = set()
-    
-    def add_nodes(tensor):
-        if tensor in visited:
-            return
-        visited.add(tensor)
-        show_data = ('data' in c_view_options) and tensor.ndim == 0
-        show_grad = ('grad' in c_view_options) and tensor.ndim == 0
-        tensor_label = f'Tensor: {tensor.name}' if tensor.name is not None else 'Tensor'
-        label = f'{tensor_label}\n shape: {tensor.shape}'
-        if show_data:
-            label += f'\n data: {tensor.data}'
-        if show_grad:
-            label += f'\n grad: {tensor.grad}'
-        dot.node(str(id(tensor)), label=label, shape='box')
-        if hasattr(tensor, '_op') and tensor._op:
-            dot.node(str(id(tensor)) + '_op', label=f'Op: {tensor._op}', shape='ellipse')
-            dot.edge(str(id(tensor)) + '_op', str(id(tensor)))
+def _validate_int_tuple(*dims, func_name = ''): 
+    dims = tuple(dims)
+    if len(dims) == 1 and isinstance(dims, (tuple, list)): 
+        dims = tuple(dims[0])
 
-        for parent in tensor._prevs:
-            add_nodes(parent)
-            if hasattr(tensor, '_op') and tensor._op:
-                dot.edge(str(id(parent)), str(id(tensor)) + '_op')
-            else: 
-                dot.edge(str(id(parent)), str(id(tensor)))
+    if any((not isinstance(d, int) or d < 0) for d in dims): 
+        raise ValueError('Expected Positive int in : {func_name}')
+    return dims
 
-    add_nodes(output_tensor)
-    if view is False:
-        dot.render(filename, view=view)
-    return dot
+
+def _get_fan_in_and_fan_out(shape): 
+    assert isinstance(shape, (tuple, list))
+
+    if len(shape) < 2: 
+        raise ValueError('Can not implement fan in and fan out for shape less than 2')
+    fan_in = shape[1]
+    fan_out = shape[0]
+
+    receptive_field_size = 1
+
+    if len(shape) > 2: 
+        for s in shape[2:]: 
+            receptive_field_size *= s
+    fan_in *= receptive_field_size
+    fan_out *= receptive_field_size
+
+    return fan_in, fan_out

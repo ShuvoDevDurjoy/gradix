@@ -119,6 +119,113 @@ class Tensor:
         out._backward = _backward
         return out
 
+    def concat(self, elements=(), axis=0):
+        if isinstance(elements, Tensor):
+            tensors = [self, elements]
+        else:
+            tensors = [self, *elements]
+        tensors = [t if isinstance(t, Tensor) else self._const(t) for t in tensors]
+        if any(t.device != self.device for t in tensors):
+            raise ValueError("All tensors in concat must be on the same device")
+        axis = axis % self.ndim
+        data = self.xp.concatenate([t.data for t in tensors], axis=axis)
+        requires_grad = any(t.requires_grad for t in tensors)
+        out = Tensor(
+            data,
+            tuple(tensors),
+            requires_grad=requires_grad,
+            _op='concat',
+            device=self.device,
+        )
+        sizes = [t.shape[axis] for t in tensors]
+        def _backward():
+            offset = 0
+            for t, size in zip(tensors, sizes):
+                if t.requires_grad:
+                    slc = [slice(None)] * out.ndim
+                    slc[axis] = slice(offset, offset + size)
+                    t._accumulate_grad(out.grad[tuple(slc)])
+                offset += size
+        out._backward = _backward
+        return out 
+
+    @staticmethod
+    def cat(tensors, axis=0):
+        tensors = list(tensors)
+        if not tensors:
+            raise ValueError("cat expects a non-empty sequence of Tensors")
+        return tensors[0].concat(tensors[1:], axis=axis)
+
+    @staticmethod
+    def stack(tensors, axis=0):
+        tensors = list(tensors)
+        if not tensors:
+            raise ValueError("stack expects a non-empty sequence of Tensors")
+
+        first = tensors[0]
+        if any(t.shape != first.shape for t in tensors):
+            raise ValueError("All tensors in stack must have the same shape")
+
+        # Normalize axis relative to the output rank (ndim + 1)
+        out_ndim = first.ndim + 1
+        if axis < -out_ndim or axis >= out_ndim:
+            raise IndexError(f"axis {axis} is out of bounds for array of dimension {out_ndim}")
+        axis = axis % out_ndim
+
+        expanded = [t.unsqueeze(axis) for t in tensors]
+        return expanded[0].concat(expanded[1:], axis=axis)
+
+    def unsqueeze(self, axis):
+        # Supports negative axes relative to the *new* rank (ndim + 1)
+        new_ndim = self.ndim + 1
+        axis = axis % new_ndim
+        new_shape = self.shape[:axis] + (1,) + self.shape[axis:]
+        return self.reshape(new_shape)
+
+    def squeeze(self, axis=None):
+        if axis is None:
+            new_shape = tuple(s for s in self.shape if s != 1)
+        else:
+            axes = self._norm_axes(axis)
+            for ax in axes:
+                if self.shape[ax] != 1:
+                    raise ValueError(f"Cannot squeeze axis {ax} with size {self.shape[ax]}")
+            new_shape = tuple(s for i, s in enumerate(self.shape) if i not in axes)
+        return self.reshape(new_shape)
+
+    def flatten(self, start_dim=0, end_dim=-1):
+        start_dim = start_dim % self.ndim
+        end_dim = end_dim % self.ndim
+        if start_dim > end_dim:
+            raise ValueError("start_dim cannot be greater than end_dim")
+        flat_size = math.prod(self.shape[start_dim : end_dim + 1])
+        new_shape = self.shape[:start_dim] + (flat_size,) + self.shape[end_dim + 1 :]
+        return self.reshape(new_shape)
+
+    @staticmethod
+    def _parse_shape(shape):
+        if len(shape) == 1 and isinstance(shape[0], (tuple, list)):
+            return tuple(shape[0])
+        return tuple(shape)
+
+    @classmethod
+    def zeros(cls, *shape, requires_grad=False, device=DEVICE, dtype=None):
+        shape = cls._parse_shape(shape)
+        xp = cp if device == 'cuda' else np
+        return cls(xp.zeros(shape, dtype=dtype or cls.float32), requires_grad=requires_grad, device=device, dtype=dtype)
+
+    @classmethod
+    def ones(cls, *shape, requires_grad=False, device=DEVICE, dtype=None):
+        shape = cls._parse_shape(shape)
+        xp = cp if device == 'cuda' else np
+        return cls(xp.ones(shape, dtype=dtype or cls.float32), requires_grad=requires_grad, device=device, dtype=dtype)
+
+    @classmethod
+    def randn(cls, *shape, requires_grad=False, device=DEVICE, dtype=None):
+        shape = cls._parse_shape(shape)
+        xp = cp if device == 'cuda' else np
+        return cls(xp.random.randn(*shape).astype(dtype or cls.float32), requires_grad=requires_grad, device=device, dtype=dtype)
+
     def __getitem__(self, key):
         out = Tensor(self.data[key], (self, ), requires_grad= self.requires_grad, _op='getitem', device = self.device)
         def _backward(): 
