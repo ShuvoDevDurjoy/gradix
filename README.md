@@ -137,6 +137,19 @@ graph
 
 Each box represents a tensor and each ellipse represents an operation. Edges connect an operation to its result and its inputs. Tensor names, shapes, scalar data, and scalar gradients can help identify nodes. Graphviz's `dot` executable must be installed for rendering.
 
+For a model's nested module structure, including recurrent cells stored in lists, use `visualize_module`:
+
+```python
+from gradix.nn.rnn import RNN
+from gradix.utils import visualize_module
+
+rnn = RNN(input_size=5, hidden_size=8, num_layers=2)
+graph = visualize_module(rnn, c_view_options=["params", "config", "tensors"])
+graph
+```
+
+Module boxes show the hierarchy, and dashed edges show parameter tensors. Both visualizers return a Graphviz graph for inline display in a notebook. Set `view=False` to save the graph to `filename` instead.
+
 The attention-style example in `demos/digraph_test.ipynb` follows this flow:
 
 1. Create input and weight tensors for query, key, value, and projection operations.

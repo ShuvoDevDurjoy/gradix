@@ -63,7 +63,7 @@ def im2td(x, kernel, stride = 1, padding = 0):
 
     gathered_out = x.gather(indices)
 
-    out = gathered_out * Tensor(valid.astype(np.float32))
+    out = gathered_out * Tensor(valid.astype(np.float32), device=x.device)
 
     return out.reshape(
         batch_size * output_height * output_width, 

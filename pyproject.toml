@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gradix"
-version = "0.1.0"
+version = "0.1.1"
 description = "A lightweight NumPy-based automatic differentiation and deep learning library"
 readme = "README.md"
 license = "MIT"

@@ -26,3 +26,13 @@ def _get_fan_in_and_fan_out(shape):
     fan_out *= receptive_field_size
 
     return fan_in, fan_out
+
+
+def visualize_computation_graph(*args, **kwargs):
+    from .visualize import visualize_computation_graph as visualize
+    return visualize(*args, **kwargs)
+
+
+def visualize_module(*args, **kwargs):
+    from .visualize import visualize_module as visualize
+    return visualize(*args, **kwargs)

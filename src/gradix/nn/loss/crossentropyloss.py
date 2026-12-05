@@ -7,8 +7,12 @@ def cross_entropy(logits, targets):
     assert isinstance(targets, Tensor)
     if logits.ndim != 2: 
         raise ValueError(f'cross_entropy expects logits of shape (batch, classes) but found: {logits.shape}')
+    if targets.device != logits.device:
+        raise ValueError("logits and targets must be on the same device")
+    if not np.issubdtype(targets.data.dtype, np.integer):
+        raise TypeError("targets must contain integer class indices")
     batch_size, num_classes = logits.shape
-    class_indices = targets.data.astype(int).reshape(-1)
+    class_indices = targets.data.astype(logits.xp.intp, copy=False).reshape(-1)
     if class_indices.size != batch_size: 
         raise ValueError(f'Expected {batch_size} targets but found: {class_indices.size}')
     if (class_indices < 0).any() or (class_indices >= num_classes).any(): 
